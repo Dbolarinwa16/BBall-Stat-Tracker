@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CMIT North Basketball Girls</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000000;        /* page background */
+      --ink: #ff8a1f;       /* main text and outlines (orange) */
+      --title: #b66cff;     /* titles (purple) */
+      --line: #4a2a0a;      /* thin divider lines */
+      --tint: #2a1700;      /* highlight for the current quarter column */
+      --accent: #ff8a1f;    /* filled buttons and selections */
+      --on-accent: #000000; /* text on top of filled buttons */
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    }
+    main { max-width: 480px; margin: 0 auto; }
+    h1 { font-size: 1.6rem; margin: 0 0 4px; color: var(--title); }
+    p  { margin: 0 0 20px; }
+
+    /* Quarter selector (stays at the top while you scroll) */
+    .quarter-bar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 10px 0;
+      margin-bottom: 14px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
+    }
+    .quarter-bar button {
+      padding: 12px 0;
+      font: inherit;
+      font-weight: 700;
+      color: var(--ink);
+      background: transparent;
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .quarter-bar button[aria-pressed="true"] {
+      color: var(--on-accent);
+      background: var(--ink);
+    }
+    .quarter-bar button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    /* Player grid */
+    #players {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px 10px;
+    }
+    #players button {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 0;
+      font: inherit;
+      color: var(--ink);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+    #players .num {
+      width: 100%;
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      font-weight: 700;
+      border: 2px solid var(--ink);
+      border-radius: 50%;
+    }
+    #players .name {
+      font-size: 0.8rem;
+      line-height: 1.1;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    #players button:focus-visible .num { outline: 3px solid var(--accent); outline-offset: 2px; }
+    #players button[aria-pressed="true"] .num {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+    }
+    #players button[aria-pressed="true"] .name { font-weight: 700; }
+
+    /* Panels (player stats + team totals) */
+    .panel {
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 2px solid var(--ink);
+    }
+    .panel h2 { font-size: 1.2rem; margin: 0 0 4px; color: var(--title); }
+    .hint { margin: 0 0 14px; font-size: 0.85rem; }
+    .points {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--line);
+    }
+    .points .label { font-weight: 700; }
+    .points .value { font-size: 2.4rem; font-weight: 700; line-height: 1; }
+
+    /* Shooting rows (with Attempted / Made) */
+    .stat-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-areas: "label label" "score actions";
+      align-items: center;
+      gap: 6px 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .stat-row .label { grid-area: label; font-weight: 700; }
+    .stat-row .score { grid-area: score; font-size: 1.8rem; font-weight: 700; }
+    .stat-row .actions { grid-area: actions; display: flex; gap: 8px; }
+
+    /* Counter rows (with -1 / +1) and read-only rows */
+    .line {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .line .label { font-weight: 700; }
+    .line .value { font-size: 1.5rem; font-weight: 700; min-width: 2ch; text-align: right; }
+    .line .actions { display: flex; gap: 8px; }
+    .line.readonly { grid-template-columns: 1fr auto; }
+
+    .actions button {
+      font: inherit;
+      font-weight: 700;
+      padding: 12px 16px;
+      min-width: 96px;
+      color: var(--ink);
+      background: transparent;
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .line .actions button { min-width: 56px; padding: 10px 12px; }
+    .actions button.made {
+      color: var(--on-accent);
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .actions button:active { transform: scale(0.97); }
+    .actions button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .group-title {
+      margin: 18px 0 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--title);
+    }
+
+    /* By-quarter tables */
+    .table-wrap { overflow-x: auto; }
+    .qtable { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .qtable th, .qtable td {
+      padding: 6px 4px;
+      text-align: center;
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+    }
+    .qtable th:first-child, .qtable td:first-child { text-align: left; font-weight: 700; }
+    .qtable thead th { border-bottom: 2px solid var(--ink); }
+    .qtable .current { background: var(--tint); }
+    .qtable .total { font-weight: 700; }
+
+    .reset {
+      display: block;
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px 16px;
+      font: inherit;
+      font-weight: 700;
+      color: var(--ink);
+      background: transparent;
+      border: 2px dashed var(--ink);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .reset:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .export-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+    .export-buttons button {
+      flex: 1 1 160px;
+      padding: 14px 16px;
+      font: inherit;
+      font-weight: 700;
+      color: var(--on-accent);
+      background: var(--accent);
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .export-buttons button:active { transform: scale(0.97); }
+    .export-buttons button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    #export-note { margin: 10px 0 0; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>CMIT North Basketball Girls</h1>
+    <p>Pick a quarter, then tap a player to record their stats.</p>
+
+    <div id="quarters" class="quarter-bar" role="group" aria-label="Quarter"></div>
+
+    <ul id="players"></ul>
+
+    <section id="stats" class="panel" hidden></section>
+
+    <section id="team" class="panel"></section>
+
+    <section id="export" class="panel">
+      <h2>Download Stats</h2>
+      <div class="export-buttons">
+        <button id="dl-csv" type="button">Download CSV</button>
+        <button id="dl-xlsx" type="button">Download Excel (.xlsx)</button>
+      </div>
+      <p id="export-note">Includes every player plus a Team row, for the full game and for each quarter.</p>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script>
+    // Roster: jersey number + name. Edit this list to change your team.
+    const roster = [
+      { num: 10, name: "Eden" },
+      { num: 25, name: "Sade" },
+      { num: 4,  name: "Tacara" },
+      { num: 5,  name: "Lola" },
+      { num: 2,  name: "Kaylie" },
+      { num: 13, name: "Laila" },
+      { num: 3,  name: "Ashley" },
+      { num: 24, name: "Kennedy" },
+      { num: 33, name: "Stephanie" },
+      { num: 23, name: "Christabel" },
+      { num: 1,  name: "Analise" },
+      { num: 32, name: "Nifemi" },
+      { num: 35, name: "Khaliah" }
+    ];
+
+    const QUARTERS = [1, 2, 3, 4];
+
+    // Shot types: how many points a made shot is worth
+    const shotTypes = [
+      { key: "two",   label: "2-Pointers",  points: 2 },
+      { key: "three", label: "3-Pointers",  points: 3 },
+      { key: "ft",    label: "Free Throws", points: 1 }
+    ];
+
+    // Counting stats with +1 / -1 buttons. "reb" (total rebounds) is
+    // calculated automatically from offensive + defensive rebounds.
+    const counters = [
+      { key: "ast",  label: "Assists" },
+      { key: "oreb", label: "Offensive Rebounds" },
+      { key: "dreb", label: "Defensive Rebounds" },
+      { key: "reb",  label: "Total Rebounds", computed: true },
+      { key: "stl",  label: "Steals" },
+      { key: "tov",  label: "Turnovers" },
+      { key: "pf",   label: "Fouls" }
+    ];
+    const plainCounterKeys = ["ast", "oreb", "dreb", "stl", "tov", "pf"];
+
+    const STORAGE_KEY = "statTrackerStatsV2";
+    const OLD_STORAGE_KEY = "statTrackerStats"; // earlier version, before quarters
+    let stats = {};          // stats[jerseyNumber][quarter] = one quarter of stats
+    let currentQuarter = 1;  // new stats are recorded into this quarter
+
+    function freshStats() {
+      return {
+        points: 0,
+        two:   { made: 0, att: 0 },
+        three: { made: 0, att: 0 },
+        ft:    { made: 0, att: 0 },
+        ast: 0, oreb: 0, dreb: 0, stl: 0, tov: 0, pf: 0
+      };
+    }
+
+    function freshPlayer() {
+      const p = {};
+      QUARTERS.forEach(q => { p[q] = freshStats(); });
+      return p;
+    }
+
+    // Copy saved values into a fresh stats object (fills in anything missing)
+    function mergeInto(fresh, old) {
+      if (old) Object.keys(fresh).forEach(k => { if (old[k] !== undefined) fresh[k] = old[k]; });
+      return fresh;
+    }
+
+    function loadStats() {
+      let saved = null, old = null;
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
+      if (!saved) { try { old = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY)); } catch (e) {} }
+
+      roster.forEach(p => {
+        const fp = freshPlayer();
+        if (saved && saved.players && saved.players[p.num]) {
+          QUARTERS.forEach(q => mergeInto(fp[q], saved.players[p.num][q]));
+        } else if (old && old[p.num]) {
+          // Stats saved before quarters existed go into Quarter 1
+          mergeInto(fp[1], old[p.num]);
+        }
+        stats[p.num] = fp;
+      });
+      if (saved && QUARTERS.includes(saved.quarter)) currentQuarter = saved.quarter;
+    }
+
+    function saveStats() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ quarter: currentQuarter, players: stats }));
+      } catch (e) {}
+    }
+
+    // ---------- Adding things up ----------
+    function addInto(total, s) {
+      total.points += s.points;
+      shotTypes.forEach(t => {
+        total[t.key].made += s[t.key].made;
+        total[t.key].att  += s[t.key].att;
+      });
+      plainCounterKeys.forEach(k => { total[k] += s[k]; });
+    }
+
+    function sumStats(list) {
+      const t = freshStats();
+      list.forEach(s => addInto(t, s));
+      return t;
+    }
+
+    const playerTotal = num => sumStats(QUARTERS.map(q => stats[num][q]));
+    const teamQuarter = q => sumStats(roster.map(p => stats[p.num][q]));
+    const teamTotal   = () => sumStats(roster.map(p => playerTotal(p.num)));
+
+    // Value of a counter (total rebounds is calculated)
+    function counterValue(s, key) {
+      return key === "reb" ? s.oreb + s.dreb : s[key];
+    }
+
+    function ratio(o) { return o.made + "/" + o.att; }
+
+    // ---------- Recording stats (always goes into the current quarter) ----------
+    // Made: both numbers go up. Attempted: only the second number goes up.
+    function recordShot(num, type, wasMade) {
+      const s = stats[num][currentQuarter];
+      s[type.key].att += 1;
+      if (wasMade) {
+        s[type.key].made += 1;
+        s.points += type.points;
+      }
+      saveStats();
+      render();
+    }
+
+    // +1 or -1 in the current quarter (never below 0 for that quarter)
+    function changeCounter(num, key, delta) {
+      const s = stats[num][currentQuarter];
+      s[key] = Math.max(0, s[key] + delta);
+      saveStats();
+      render();
+    }
+
+    function setQuarter(q) {
+      currentQuarter = q;
+      saveStats();
+      render();
+    }
+
+    // ---------- Screen ----------
+    const quarterBar = document.getElementById("quarters");
+    const list = document.getElementById("players");
+    const panel = document.getElementById("stats");
+    const teamPanel = document.getElementById("team");
+    let selected = null;
+
+    function el(tag, className, text) {
+      const e = document.createElement(tag);
+      if (className) e.className = className;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    function renderQuarterBar() {
+      quarterBar.innerHTML = "";
+      QUARTERS.forEach(q => {
+        const b = el("button", "", "Q" + q);
+        b.type = "button";
+        b.setAttribute("aria-label", "Quarter " + q);
+        b.setAttribute("aria-pressed", String(q === currentQuarter));
+        b.addEventListener("click", () => setQuarter(q));
+        quarterBar.appendChild(b);
+      });
+    }
+
+    function renderPlayers() {
+      list.innerHTML = "";
+      roster.forEach(player => {
+        const li = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.appendChild(el("span", "num", player.num));
+        btn.appendChild(el("span", "name", player.name));
+        btn.setAttribute("aria-label", player.name + ", number " + player.num);
+        btn.setAttribute("aria-pressed", String(player.num === selected));
+        btn.addEventListener("click", () => { selected = player.num; render(); });
+        li.appendChild(btn);
+        list.appendChild(li);
+      });
+    }
+
+    // Table: one column per quarter plus the game total
+    function quarterTable(getQuarter, total) {
+      const rows = [
+        { label: "Points",    get: s => s.points },
+        { label: "2PT",       get: s => ratio(s.two) },
+        { label: "3PT",       get: s => ratio(s.three) },
+        { label: "FT",        get: s => ratio(s.ft) },
+        { label: "Assists",   get: s => s.ast },
+        { label: "Off Reb",   get: s => s.oreb },
+        { label: "Def Reb",   get: s => s.dreb },
+        { label: "Total Reb", get: s => s.oreb + s.dreb },
+        { label: "Steals",    get: s => s.stl },
+        { label: "Turnovers", get: s => s.tov },
+        { label: "Fouls",     get: s => s.pf }
+      ];
+      const wrap = el("div", "table-wrap");
+      const table = el("table", "qtable");
+
+      const headRow = document.createElement("tr");
+      headRow.appendChild(el("th", "", ""));
+      QUARTERS.forEach(q => headRow.appendChild(el("th", q === currentQuarter ? "current" : "", "Q" + q)));
+      headRow.appendChild(el("th", "total", "Total"));
+      const thead = document.createElement("thead");
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      rows.forEach(r => {
+        const tr = document.createElement("tr");
+        tr.appendChild(el("td", "", r.label));
+        QUARTERS.forEach(q => tr.appendChild(el("td", q === currentQuarter ? "current" : "", r.get(getQuarter(q)))));
+        tr.appendChild(el("td", "total", r.get(total)));
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      return wrap;
+    }
+
+    function renderStats() {
+      if (selected === null) { panel.hidden = true; return; }
+      const player = roster.find(p => p.num === selected);
+      const s = playerTotal(selected); // running game totals
+      panel.hidden = false;
+      panel.innerHTML = "";
+
+      panel.appendChild(el("h2", "", "#" + player.num + " " + player.name));
+      panel.appendChild(el("p", "hint", "Game totals. New stats are recorded in Quarter " + currentQuarter + "."));
+
+      const pts = el("div", "points");
+      pts.appendChild(el("span", "label", "Total points"));
+      pts.appendChild(el("span", "value", s.points));
+      panel.appendChild(pts);
+
+      // Shooting rows
+      shotTypes.forEach(type => {
+        const row = el("div", "stat-row");
+        row.appendChild(el("div", "label", type.label));
+        row.appendChild(el("div", "score", ratio(s[type.key])));
+
+        const actions = el("div", "actions");
+        const attBtn = el("button", "", "Attempted");
+        attBtn.addEventListener("click", () => recordShot(selected, type, false));
+        const madeBtn = el("button", "made", "Made");
+        madeBtn.addEventListener("click", () => recordShot(selected, type, true));
+        actions.appendChild(attBtn);
+        actions.appendChild(madeBtn);
+        row.appendChild(actions);
+        panel.appendChild(row);
+      });
+
+      // Counter rows
+      panel.appendChild(el("div", "group-title", "Other stats"));
+      counters.forEach(c => {
+        const row = el("div", c.computed ? "line readonly" : "line");
+        row.appendChild(el("div", "label", c.label));
+        row.appendChild(el("div", "value", counterValue(s, c.key)));
+
+        if (!c.computed) {
+          const actions = el("div", "actions");
+          const minus = el("button", "", "-1");
+          minus.setAttribute("aria-label", "Remove one " + c.label);
+          minus.addEventListener("click", () => changeCounter(selected, c.key, -1));
+          const plus = el("button", "made", "+1");
+          plus.setAttribute("aria-label", "Add one " + c.label);
+          plus.addEventListener("click", () => changeCounter(selected, c.key, 1));
+          actions.appendChild(minus);
+          actions.appendChild(plus);
+          row.appendChild(actions);
+        }
+        panel.appendChild(row);
+      });
+
+      // How this player did in each quarter
+      panel.appendChild(el("div", "group-title", "By quarter"));
+      panel.appendChild(quarterTable(q => stats[selected][q], s));
+
+      const resetBtn = el("button", "reset", "Reset " + player.name + "'s stats");
+      resetBtn.addEventListener("click", () => {
+        if (confirm("Reset all of " + player.name + "'s stats to 0 (all four quarters)?")) {
+          stats[selected] = freshPlayer();
+          saveStats();
+          render();
+        }
+      });
+      panel.appendChild(resetBtn);
+    }
+
+    function renderTeam() {
+      const t = teamTotal();
+      teamPanel.innerHTML = "";
+      teamPanel.appendChild(el("h2", "", "Team Totals"));
+      teamPanel.appendChild(el("p", "hint", "Full game, all quarters combined."));
+
+      const pts = el("div", "points");
+      pts.appendChild(el("span", "label", "Points"));
+      pts.appendChild(el("span", "value", t.points));
+      teamPanel.appendChild(pts);
+
+      // Every shot the team took (2-pointers + 3-pointers + free throws)
+      const all = {
+        made: t.two.made + t.three.made + t.ft.made,
+        att:  t.two.att  + t.three.att  + t.ft.att
+      };
+      function readonly(label, value) {
+        const row = el("div", "line readonly");
+        row.appendChild(el("div", "label", label));
+        row.appendChild(el("div", "value", value));
+        teamPanel.appendChild(row);
+      }
+
+      readonly("All shots (made/attempted)", ratio(all));
+      readonly("2-Pointers", ratio(t.two));
+      readonly("3-Pointers", ratio(t.three));
+      readonly("Free Throws", ratio(t.ft));
+
+      teamPanel.appendChild(el("div", "group-title", "Other stats"));
+      counters.forEach(c => readonly(c.label, counterValue(t, c.key)));
+
+      // How the team did in each quarter
+      teamPanel.appendChild(el("div", "group-title", "By quarter"));
+      teamPanel.appendChild(quarterTable(q => teamQuarter(q), t));
+
+      const resetAll = el("button", "reset", "Reset everything");
+      resetAll.addEventListener("click", () => {
+        const ok = confirm(
+          "WARNING: This will reset ALL stats for EVERY player in ALL four quarters, and the Team Totals, back to 0.\n\n" +
+          "This cannot be undone. Are you sure?"
+        );
+        if (ok) {
+          roster.forEach(p => { stats[p.num] = freshPlayer(); });
+          currentQuarter = 1;
+          saveStats();
+          render();
+        }
+      });
+      teamPanel.appendChild(resetAll);
+    }
+
+    function render() {
+      renderQuarterBar();
+      renderPlayers();
+      renderStats();
+      renderTeam();
+    }
+
+    // ---------- Export ----------
+    const exportHeader = [
+      "Jersey", "Name", "Points",
+      "2PT Made", "2PT Att", "3PT Made", "3PT Att", "FT Made", "FT Att",
+      "Assists", "Off Reb", "Def Reb", "Total Reb", "Steals", "Turnovers", "Fouls"
+    ];
+
+    function statRow(label1, label2, s) {
+      return [
+        label1, label2, s.points,
+        s.two.made, s.two.att, s.three.made, s.three.att, s.ft.made, s.ft.att,
+        s.ast, s.oreb, s.dreb, s.oreb + s.dreb, s.stl, s.tov, s.pf
+      ];
+    }
+
+    // One set per view: the full game, then each quarter
+    function exportSets() {
+      const sets = [{
+        name: "Game Total", sheet: "Game Total",
+        get: num => playerTotal(num)
+      }];
+      QUARTERS.forEach(q => sets.push({
+        name: "Q" + q, sheet: "Q" + q,
+        get: num => stats[num][q]
+      }));
+      return sets;
+    }
+
+    function setRows(set) {
+      const rows = roster.map(p => statRow(p.num, p.name, set.get(p.num)));
+      rows.push(statRow("", "TEAM", sumStats(roster.map(p => set.get(p.num)))));
+      return rows;
+    }
+
+    function exportFileName(ext) {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      return "stats-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "." + ext;
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function csvCell(v) {
+      const s = String(v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+
+    document.getElementById("dl-csv").addEventListener("click", () => {
+      // One file: a Quarter column says which view each row belongs to
+      const rows = [["Quarter"].concat(exportHeader)];
+      exportSets().forEach(set => setRows(set).forEach(r => rows.push([set.name].concat(r))));
+      const csv = rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+      // The BOM makes Excel read the file as UTF-8
+      downloadBlob(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }), exportFileName("csv"));
+    });
+
+    document.getElementById("dl-xlsx").addEventListener("click", () => {
+      const note = document.getElementById("export-note");
+      if (typeof XLSX === "undefined") {
+        note.textContent = "The Excel download needs an internet connection. Use Download CSV instead, which opens in Excel too.";
+        return;
+      }
+      // One sheet for the full game, plus one for each quarter
+      const wb = XLSX.utils.book_new();
+      exportSets().forEach(set => {
+        const ws = XLSX.utils.aoa_to_sheet([exportHeader].concat(setRows(set)));
+        XLSX.utils.book_append_sheet(wb, ws, set.sheet);
+      });
+      XLSX.writeFile(wb, exportFileName("xlsx"));
+    });
+
+    loadStats();
+    render();
+  </script>
+</body>
+</html>
